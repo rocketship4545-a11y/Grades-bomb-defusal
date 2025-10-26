@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bomb Defusal Flashcards</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #game {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+        
+        .hearts {
+            display: flex;
+            gap: 10px;
+            font-size: 28px;
+            margin-bottom: 15px;
+        }
+        
+        .monster {
+            text-align: center;
+            font-size: 80px;
+            margin: 20px 0;
+        }
+        
+        .question {
+            text-align: center;
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        
+        .timer {
+            background: #eee;
+            height: 10px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            overflow: hidden;
+        }
+        
+        .timer-bar {
+            height: 100%;
+            background: #4CAF50;
+            transition: width 1s linear;
+        }
+        
+        .timer-bar.warning { background: orange; }
+        .timer-bar.danger { background: red; }
+        
+        .options button {
+            width: 100%;
+            padding: 15px;
+            margin: 8px 0;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .options button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .options button.correct {
+            background: #4CAF50 !important;
+        }
+        
+        .options button.wrong {
+            background: #f44336 !important;
+        }
+        
+        .feedback {
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+            margin: 10px 0;
+            min-height: 30px;
+        }
+        
+        .end-screen {
+            text-align: center;
+        }
+        
+        .end-screen h1 {
+            font-size: 48px;
+            margin: 20px 0;
+        }
+        
+        .end-screen button {
+            padding: 15px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game"></div>
+
+    <script>
+        const baseCards = [
+            { q: "1?", opts: ["Select", "2b", "Economy", "Stud"], ans: "Select" },
+            { q: "238?", opts: ["2b", "Select", "3b or 3d", "Economy"], ans: "2b" },
+            { q: "5?", opts: ["3b or 3d", "2b", "Economy", "Stud"], ans: "3b or 3d" },
+            { q: "6?", opts: ["Economy", "Select", "2b", "Stud"], ans: "Economy" },
+            { q: "4?", opts: ["Home center doug fir", "Select", "AG or home center on hemlock", "1b on 2x4"], ans: "Home center doug fir" },
+            { q: "9?", opts: ["AG or home center on hemlock", "Home center doug fir", "Economy", "2b"], ans: "AG or home center on hemlock" },
+            { q: "2?", opts: ["1b on 2x4", "3b or 3d", "Home center doug fir", "Stud"], ans: "1b on 2x4" },
+            { q: "7?", opts: ["2b", "Select", "Stud", "Economy"], ans: "Stud" }
+        ];
+
+        const times = [10, 9, 8, 7, 6, 5, 4, 3];
+        const bombs = ['💣', '💣', '💣', '💣', '💣', '💣', '💣', '💣'];
+
+        let cards = [];
+        let current = 0;
+        let hp = 3;
+        let score = 0;
+        let timeLeft = 10;
+        let timer = null;
+        let selected = null;
+
+        function shuffle(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function setupCards() {
+            cards = shuffle(baseCards.map(card => ({
+                q: card.q,
+                opts: shuffle(card.opts),
+                ans: card.ans
+            })));
+        }
+
+        function startTimer() {
+            if (timer) clearInterval(timer);
+            timer = setInterval(() => {
+                timeLeft--;
+                updateTimer();
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    timeout();
+                }
+            }, 1000);
+        }
+
+        function updateTimer() {
+            const bar = document.querySelector('.timer-bar');
+            if (!bar) return;
+            const pct = (timeLeft / times[current]) * 100;
+            bar.style.width = pct + '%';
+            bar.className = 'timer-bar';
+            if (pct <= 25) bar.classList.add('danger');
+            else if (pct <= 50) bar.classList.add('warning');
+        }
+
+        function timeout() {
+            const feedbackEl = document.querySelector('.feedback');
+            if (feedbackEl) feedbackEl.textContent = '💥 BOOM! Out of time!';
+            hp--;
+            if (hp <= 0) {
+                setTimeout(() => showEnd(false), 1000);
+            } else {
+                setTimeout(next, 1000);
+            }
+        }
+
+        function answer(opt) {
+            if (selected) return;
+            selected = opt;
+            clearInterval(timer);
+            
+            const btns = document.querySelectorAll('.options button');
+            const correct = cards[current].ans;
+            
+            btns.forEach(btn => {
+                btn.disabled = true;
+                if (btn.textContent.includes(correct)) {
+                    btn.classList.add('correct');
+                }
+                if (btn.textContent.includes(opt) && opt !== correct) {
+                    btn.classList.add('wrong');
+                }
+            });
+            
+            const feedbackEl = document.querySelector('.feedback');
+            
+            if (opt === correct) {
+                score += timeLeft * 10;
+                if (feedbackEl) feedbackEl.textContent = '✅ Bomb defused!';
+                setTimeout(() => {
+                    if (current === cards.length - 1) {
+                        showEnd(true);
+                    } else {
+                        next();
+                    }
+                }, 800);
+            } else {
+                if (feedbackEl) feedbackEl.textContent = '💥 BOOM! Wrong wire!';
+                hp--;
+                if (hp <= 0) {
+                    setTimeout(() => showEnd(false), 1000);
+                } else {
+                    setTimeout(next, 1000);
+                }
+            }
+        }
+
+        function next() {
+            if (timer) clearInterval(timer);
+            current++;
+            if (current >= cards.length) {
+                showEnd(true);
+                return;
+            }
+            timeLeft = times[current] || 3;
+            selected = null;
+            render();
+            startTimer();
+        }
+
+        function reset() {
+            if (timer) clearInterval(timer);
+            setupCards();
+            current = 0;
+            hp = 3;
+            score = 0;
+            timeLeft = 10;
+            selected = null;
+            render();
+            startTimer();
+        }
+
+        function showEnd(won) {
+            if (timer) clearInterval(timer);
+            const game = document.getElementById('game');
+            if (won) {
+                game.innerHTML = `
+                    <div class="end-screen">
+                        <div style="font-size:100px">🎉</div>
+                        <h1>ALL CLEAR!</h1>
+                        <p style="font-size:24px">All Bombs Defused!</p>
+                        <p style="font-size:24px">Score: ${score}</p>
+                        <button onclick="reset()">Defuse More Bombs</button>
+                    </div>
+                `;
+            } else {
+                game.innerHTML = `
+                    <div class="end-screen">
+                        <div style="font-size:100px">💥</div>
+                        <h1>BOOM!</h1>
+                        <p style="font-size:20px">The bomb exploded!</p>
+                        <p style="font-size:20px">Score: ${score}</p>
+                        <p>Bombs Defused: ${current}/8</p>
+                        <button onclick="reset()">Try Again</button>
+                    </div>
+                `;
+            }
+        }
+
+        function render() {
+            const card = cards[current];
+            const game = document.getElementById('game');
+            
+            game.innerHTML = `
+                <div class="hearts">
+                    ${'❤️'.repeat(hp)}${'🤍'.repeat(3-hp)}
+                </div>
+                <div style="text-align:right;margin-bottom:10px">
+                    <strong>Score: ${score}</strong>
+                </div>
+                <div class="monster">${bombs[current]}</div>
+                <div class="question">${card.q}</div>
+                <div class="timer">
+                    <div class="timer-bar" style="width:100%"></div>
+                </div>
+                <div class="feedback"></div>
+                <div class="options">
+                    ${card.opts.map((opt, i) => 
+                        `<button onclick="answer('${opt.replace(/'/g, "\\'")}')">
+                            ${String.fromCharCode(65+i)}. ${opt}
+                        </button>`
+                    ).join('')}
+                </div>
+            `;
+        }
+
+        setupCards();
+        render();
+        startTimer();
+    </script>
+</body>
+</html>
